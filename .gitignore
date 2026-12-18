@@ -218,3 +218,5 @@ models/
 
 /target
 tools/oracle/
+graphify-out/
+.opencode/
