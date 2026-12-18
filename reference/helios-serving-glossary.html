@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Helios LLM Serving Glossary</title>
+  <link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+<main>
+  <p class="eyebrow">Quick reference</p>
+  <h1>Helios LLM Serving Glossary</h1>
+  <p class="lede">The smallest useful vocabulary for reading this codebase and the serving papers.</p>
+
+  <table class="truth">
+    <thead><tr><th>Term</th><th>Undergraduate explanation</th><th>Helios connection</th></tr></thead>
+    <tbody>
+      <tr><td>Token</td><td>An integer representing a learned text fragment, not necessarily a word.</td><td><code>tokenize()</code> converts a prompt to token IDs.</td></tr>
+      <tr><td>Embedding</td><td>A dense numeric vector looked up for a token ID.</td><td>Qwen maps each token into 2,048 numbers.</td></tr>
+      <tr><td>Logit</td><td>An unnormalized score for one possible next token.</td><td>The final model output contains 151,936 scores.</td></tr>
+      <tr><td>Softmax</td><td>A function converting scores into probabilities that sum to one.</td><td>Helios applies it after temperature scaling.</td></tr>
+      <tr><td>Temperature</td><td>A divisor controlling how flat or sharp the probability distribution becomes.</td><td>Hard-coded to 0.7 in the Torch sampler.</td></tr>
+      <tr><td>Top-p sampling</td><td>Sample only from the smallest high-probability set whose mass reaches p.</td><td>Implemented in <code>_sample()</code>.</td></tr>
+      <tr><td>Autoregressive</td><td>Generate one token, append it, then use it to generate the next.</td><td>The scheduler repeatedly calls <code>decode_step()</code>.</td></tr>
+      <tr><td>Prefill</td><td>Process prompt tokens to build their internal attention state.</td><td>Implemented one request and one chunk at a time.</td></tr>
+      <tr><td>Decode</td><td>Process the newest token to predict exactly one following token.</td><td>Implemented as a multi-request GPU batch.</td></tr>
+      <tr><td>Attention</td><td>Compare a query with keys, then mix values according to the comparison scores.</td><td>Executed inside Qwen's Hugging Face forward pass.</td></tr>
+      <tr><td>Causal mask</td><td>A rule preventing a token from reading tokens to its right.</td><td>Maintains next-token prediction semantics.</td></tr>
+      <tr><td>RoPE</td><td>A position-dependent rotation applied to queries and keys.</td><td>Qwen uses it; Helios supplies correct decode position IDs.</td></tr>
+      <tr><td>GQA</td><td>Many query heads share fewer key/value heads to reduce cache size.</td><td>Qwen has 16 query heads and 2 KV heads.</td></tr>
+      <tr><td>KV cache</td><td>Per-layer stored keys and values for tokens already processed.</td><td>Real GPU caches live in <code>TorchEngine.kv_cache</code>.</td></tr>
+      <tr><td>DynamicCache</td><td>A Transformers cache whose sequence dimension grows as tokens arrive.</td><td>Helios manually batches and unbatches these objects.</td></tr>
+      <tr><td>Batch</td><td>Several independent examples processed in one model invocation.</td><td>Helios batches decode tokens, but not prompt prefill chunks.</td></tr>
+      <tr><td>Continuous batching</td><td>Rebuild the active batch between token-generation iterations.</td><td>The scheduler admits and removes requests on each loop.</td></tr>
+      <tr><td>Chunked prefill</td><td>Split a long prompt so it does not monopolize the GPU in one call.</td><td>Implemented, but its current ordering is unfair.</td></tr>
+      <tr><td>TTFT</td><td>Time from request arrival until its first output token.</td><td>A primary Helios benchmark metric.</td></tr>
+      <tr><td>Throughput</td><td>Total useful output tokens produced per second by the server.</td><td>The current benchmark calculation needs correction.</td></tr>
+      <tr><td>PagedAttention</td><td>An attention/cache system whose logical token blocks map to non-contiguous GPU memory blocks.</td><td>Not implemented; the Python page manager is bookkeeping only.</td></tr>
+      <tr><td>SSE</td><td>An HTTP format in which a server sends a sequence of text events.</td><td>Used by the chat-completions streaming route.</td></tr>
+    </tbody>
+  </table>
+
+  <p class="small">Companion lesson: <a href="../lessons/0001-helios-from-prompt-to-token.html">Helios from prompt to token</a>.</p>
+</main>
+</body>
+</html>

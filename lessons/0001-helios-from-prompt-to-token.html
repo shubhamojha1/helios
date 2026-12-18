@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Helios: From Prompt to Token</title>
+  <link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+<main>
+  <p class="eyebrow">Lesson 0001 · System orientation</p>
+  <h1>Helios: from prompt to token</h1>
+  <p class="lede">A ground-up map of what the project really does, which LLM internals are hidden inside Transformers, which serving mechanisms Helios owns, and what must be built next.</p>
+
+  <div class="concept">
+    <strong>The central idea:</strong> Helios does not train an LLM. It loads frozen Qwen weights and manages inference requests around the model. Hugging Face performs the neural-network mathematics; Helios is attempting to own request scheduling, cache separation, batching, streaming, and measurement.
+  </div>
+
+  <h2>1. The whole system in one path</h2>
+  <div class="flow" aria-label="request flow">
+    <span class="node">Chat messages</span><span class="arrow">→</span>
+    <span class="node">Prompt text</span><span class="arrow">→</span>
+    <span class="node">Token IDs</span><span class="arrow">→</span>
+    <span class="node">Prefill</span><span class="arrow">→</span>
+    <span class="node">KV cache</span><span class="arrow">→</span>
+    <span class="node">Decode loop</span><span class="arrow">→</span>
+    <span class="node">SSE text</span>
+  </div>
+  <p>The API accepts a request. The scheduler turns its text into integers and admits it. The engine processes its prompt, samples one token, then repeatedly processes one new token at a time. Each sampled token is decoded to text and placed in an asynchronous queue consumed by the HTTP response.</p>
+
+  <h2>2. What is inside the loaded model?</h2>
+  <p>The checked-in Qwen2.5-3B configuration describes a decoder-only Transformer with 36 repeated layers. Each token becomes a 2,048-dimensional vector. Each layer contains an attention sublayer and a feed-forward sublayer, with residual connections and RMS normalization.</p>
+
+  <div class="grid">
+    <article class="card"><h3>Vocabulary</h3><p>151,936 possible token IDs. The final layer returns one score—called a logit—for every possible next token.</p></article>
+    <article class="card"><h3>Attention geometry</h3><p>16 query heads, each 128 values wide, but only 2 key/value heads. This grouped-query attention reduces KV-cache memory.</p></article>
+    <article class="card"><h3>Feed-forward network</h3><p>Each token vector expands from 2,048 to 11,008 internal values, passes through a gated SiLU/SwiGLU computation, then contracts again.</p></article>
+    <article class="card"><h3>Position</h3><p>RoPE rotates query and key coordinates according to token position, letting attention distinguish order without recurrent state.</p></article>
+  </div>
+
+  <h3>Attention without mysticism</h3>
+  <p>For every layer, the current token representation is projected into query, key, and value vectors. A query asks “what prior information is relevant?” Keys describe what each token offers. Values are the information mixed together.</p>
+  <div class="formula">Attention(Q, K, V) = softmax(QKᵀ / √d + causal mask) V</div>
+  <p>The causal mask blocks future positions. During prompt processing, many prompt positions can be computed in parallel because the entire prompt is already known. During generation, token 101 cannot be generated until token 100 exists, so decoding is inherently sequential across time.</p>
+
+  <h3>Sampling</h3>
+  <p>The last hidden vector becomes 151,936 logits. Helios divides them by temperature, applies softmax, sorts the probabilities, keeps the top-p probability mass, renormalizes, and samples one token. Greedy decoding would simply choose the largest logit; Helios does not currently offer that mode explicitly.</p>
+
+  <h2>3. Prefill versus decode</h2>
+  <table class="truth">
+    <thead><tr><th></th><th>Prefill</th><th>Decode</th></tr></thead>
+    <tbody>
+      <tr><th>Input</th><td>Many prompt tokens</td><td>One newest token per request</td></tr>
+      <tr><th>Output</th><td>A cache for all prompt positions and first sampled token</td><td>One sampled token and one cache position</td></tr>
+      <tr><th>Parallelism</th><td>Parallel across prompt positions, subject to causal masking</td><td>Sequential across time, batchable across requests</td></tr>
+      <tr><th>Typical pressure</th><td>Large matrix compute</td><td>Repeated weight/cache memory movement</td></tr>
+      <tr><th>Helios</th><td>Chunked, but each request is forwarded separately</td><td>Multiple requests forwarded together</td></tr>
+    </tbody>
+  </table>
+
+  <p>A long prefill can delay users already decoding. Chunked prefill splits the prompt into slices so the scheduler can return to decode work between slices. Chunking alone is not fairness: if the scheduler always starts at request one, later prompts still wait behind it. That is Helios's current regression.</p>
+
+  <h2>4. Why the KV cache exists</h2>
+  <p>Without a cache, generating the next token would recompute keys and values for the entire conversation at every step. A KV cache stores the keys and values already computed in every Transformer layer. The new token creates only one new key and value per layer.</p>
+  <p>For this Qwen configuration, each sequence position stores keys and values for 36 layers, 2 KV heads, and 128 values per head. In bfloat16, a rough per-token cache size is:</p>
+  <div class="formula">36 layers × 2 (K and V) × 2 KV heads × 128 values × 2 bytes ≈ 36 KiB per token</div>
+  <p>That is about 72 MiB for 2,048 cached positions in one request, excluding allocator and framework overhead. GQA matters: 16 KV heads would make this component roughly eight times larger.</p>
+
+  <h3>How Helios batches caches of different lengths</h3>
+  <p>Request A may have 100 cached positions while B has 300. The Torch engine left-pads A's cache to 300, concatenates both requests into one batch, builds an attention mask so padding is ignored, and supplies each request's true position ID for RoPE. After the forward pass it slices the padded batch back into independent caches.</p>
+  <div class="warning concept"><strong>This is real cache batching, but fragile.</strong> It manually constructs internal <code>DynamicCache</code> layers and therefore depends on Transformers implementation details. It also performs extra padding and tensor copying each decoding step.</div>
+
+  <h2>5. What the scheduler owns</h2>
+  <p>The model knows tensors, not users. The scheduler knows requests and decides which tensor work happens next.</p>
+  <ol>
+    <li><strong>Submit:</strong> tokenize the prompt and put the request in <code>WAITING</code>.</li>
+    <li><strong>Admit:</strong> FCFS checks the simulated page budget and changes the request to <code>PREFILL</code>.</li>
+    <li><strong>Decode:</strong> batch all requests already in <code>DECODING</code> for one token iteration.</li>
+    <li><strong>Prefill:</strong> process prompt chunks until the per-step token budget is reached.</li>
+    <li><strong>Emit:</strong> put decoded text into each request's output queue.</li>
+    <li><strong>Complete:</strong> on EOS or <code>max_tokens</code>, free cache state and send the done sentinel.</li>
+  </ol>
+
+  <p>This is an early form of continuous batching: the active batch can change between decode iterations. The idea follows iteration-level scheduling described by Orca. The current implementation does not fuse prefill and decode tokens into one optimized mixed batch.</p>
+
+  <h2>6. Truth table: what works today?</h2>
+  <table class="truth">
+    <thead><tr><th>Subsystem</th><th>Status</th><th>What is true</th></tr></thead>
+    <tbody>
+      <tr><td>Local Qwen loading</td><td><span class="status works">Implemented</span></td><td>Loads a Hugging Face causal LM in bfloat16 on CUDA and switches to evaluation mode.</td></tr>
+      <tr><td>Inference-only forward pass</td><td><span class="status works">Implemented</span></td><td><code>torch.no_grad()</code> avoids constructing gradient graphs.</td></tr>
+      <tr><td>Tokenization</td><td><span class="status works">Implemented</span></td><td>Text becomes model token IDs and IDs can be decoded back to text.</td></tr>
+      <tr><td>Chunked prefill</td><td><span class="status partial">Partial</span></td><td>Cache continuation works, but requests are forwarded serially and scheduling is unfair.</td></tr>
+      <tr><td>Batched decode</td><td><span class="status works">Implemented</span></td><td>Different-length per-request caches are padded, batched, forwarded, and separated.</td></tr>
+      <tr><td>Sampling</td><td><span class="status partial">Partial</span></td><td>Temperature and top-p work, but API-supplied values and several config options are ignored.</td></tr>
+      <tr><td>Continuous scheduling</td><td><span class="status partial">Partial</span></td><td>Requests join and leave between steps, but the inference step holds the scheduler lock.</td></tr>
+      <tr><td>OpenAI-style HTTP</td><td><span class="status partial">Partial</span></td><td>Core chat/completion shapes and SSE exist; compatibility and error semantics are incomplete.</td></tr>
+      <tr><td>Memory page pool</td><td><span class="status partial">Simulation</span></td><td>Python page IDs are allocated and freed, but they do not address GPU KV tensors.</td></tr>
+      <tr><td>PagedAttention</td><td><span class="status missing">Missing</span></td><td>No block table or attention kernel reads non-contiguous GPU cache pages.</td></tr>
+      <tr><td>Priority/preemption</td><td><span class="status missing">Missing</span></td><td>Priority is stored but FCFS does not use it; no request is preempted.</td></tr>
+      <tr><td>Correct test pyramid</td><td><span class="status missing">Missing</span></td><td>Five memory tests pass, but full test collection fails and most behavior requires a real model.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>7. The simulated page manager is not PagedAttention</h2>
+  <p>The page manager divides an integer capacity into 16-token units and assigns page IDs to request IDs. This can teach admission-control bookkeeping. However, the real GPU cache is independently allocated by Hugging Face <code>DynamicCache</code>. The page IDs never point to its tensors.</p>
+  <p>Real PagedAttention requires a physical cache block pool, a per-request logical-to-physical block table, allocation as sequences grow, and an attention kernel that follows the block table. Until those exist, Helios should call its page manager a simulation.</p>
+
+  <h2>8. Important correctness gaps</h2>
+  <div class="grid">
+    <article class="card"><h3>Wrong chat formatting</h3><p>The API creates Mistral <code>[INST]</code> text while the loaded Qwen tokenizer contains its own <code>&lt;|im_start|&gt;</code> template. This can materially reduce answer quality.</p></article>
+    <article class="card"><h3>CLI contradiction</h3><p><code>--model</code> advertises GGUF selection, but the running server ignores it and hard-codes a Qwen directory.</p></article>
+    <article class="card"><h3>Blocked admission</h3><p>The scheduler holds one async lock across model inference. New submissions and cancellations wait for GPU work to return.</p></article>
+    <article class="card"><h3>Cancellation leak</h3><p>Cancellation frees simulated pages but does not call the engine's cache-free method, so active GPU cache state can remain.</p></article>
+    <article class="card"><h3>False memory accounting</h3><p>Admission reserves pages from <code>max_tokens</code> only, excluding prompt tokens, and the allocation does not track actual cache growth.</p></article>
+    <article class="card"><h3>API parameters ignored</h3><p>Temperature, top-p, stop sequences, penalties, and some compatibility fields are accepted but not applied per request.</p></article>
+    <article class="card"><h3>Benchmark math</h3><p>Streaming chunks are counted as tokens, and per-request rates are summed instead of dividing total output tokens by workload wall time.</p></article>
+    <article class="card"><h3>Fragile packaging/tests</h3><p>The engine package/test naming collides during collection; GPU integration tests are mixed with unit tests and old constructor calls remain.</p></article>
+  </div>
+
+  <h2>9. What must be implemented, in dependency order</h2>
+  <ol>
+    <li><strong>Stable foundation:</strong> fix package discovery, separate CPU and GPU tests, select one backend, wire the CLI model, pin intentional dependencies.</li>
+    <li><strong>Correct request semantics:</strong> use the tokenizer chat template, pass generation settings into the request, implement stop/finish reasons, validate context limits.</li>
+    <li><strong>Testable engine boundary:</strong> define an engine protocol and deterministic fake engine so scheduler behavior can be proven without a GPU.</li>
+    <li><strong>Concurrency correctness:</strong> keep inference outside the scheduler lock, free real cache state on cancellation, guarantee cleanup during errors and shutdown.</li>
+    <li><strong>Fair scheduling:</strong> preserve a prefill cursor or round-robin queue, give decode regular service, and prevent one long prompt from permanently leading every step.</li>
+    <li><strong>Honest measurement:</strong> add sequential and continuous baselines, true tokenizer token counts, workload wall time, TTFT/latency percentiles, failures, and peak VRAM.</li>
+    <li><strong>Only then optimize:</strong> profile padding/copy costs, consider batched prefill, static caches, compilation, or an optimized attention backend.</li>
+    <li><strong>Much later:</strong> if educational value justifies it, replace the simulation with physical paged KV storage and a kernel that consumes its block table.</li>
+  </ol>
+
+  <h2>10. What Helios deliberately does not contain</h2>
+  <p>No training loop, dataset, loss calculation, backpropagation, optimizer, gradient update, fine-tuning, retrieval system, agent tool loop, distributed execution, tensor parallelism, or custom CUDA inference kernel exists in the active PyTorch path. Those are separate systems, not small missing functions.</p>
+
+  <h2>11. Check your mental model</h2>
+  <details><summary>Why can prompt tokens be processed together while generated tokens cannot?</summary><p>The prompt already exists, so causal attention can compute every prompt position in one masked forward pass. A future generated token is unknown until the previous token has been sampled, creating a serial dependency across decode steps.</p></details>
+  <details><summary>Why does batching help decoding if generation is sequential?</summary><p>Time remains sequential for each request, but many requests at the same generation step can share one model invocation. This turns small matrix-vector-like work into larger GPU operations and amortizes weight movement and launch overhead.</p></details>
+  <details><summary>Why is the current page manager only a simulation?</summary><p>Its page IDs control admission bookkeeping but never select or store the key/value tensors read by attention. The actual cache remains in independently allocated Transformers <code>DynamicCache</code> tensors.</p></details>
+  <details><summary>What is the scheduler's most important invariant?</summary><p>Every admitted request's prompt and KV state must remain associated with that request, and every nonterminal request must eventually receive service without corrupting another request's state.</p></details>
+
+  <h2>Primary reading</h2>
+  <ul>
+    <li><a href="https://arxiv.org/abs/1706.03762">Attention Is All You Need</a></li>
+    <li><a href="https://huggingface.co/docs/transformers/main/cache_explanation">Hugging Face caching explanation</a></li>
+    <li><a href="https://www.usenix.org/conference/osdi22/presentation/yu">Orca iteration-level scheduling</a></li>
+    <li><a href="https://arxiv.org/abs/2309.06180">vLLM and PagedAttention</a></li>
+  </ul>
+  <p>Keep the <a href="../reference/helios-serving-glossary.html">Helios serving glossary</a> beside the code. Ask your agent follow-up questions whenever a tensor shape, scheduling transition, or cache operation is unclear.</p>
+</main>
+</body>
+</html>

@@ -1,0 +1,772 @@
+<title>Helios State of the Engine</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column (~70ch) with figures allowed to break wider; field-manual tone, solar-amber accent for Helios. */
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --ink: #141820;
+  --muted: #566070;
+  --rule: #d9dee6;
+  --accent: #a85f00;
+  --accent-soft: #fbecd6;
+  --real: #17795f;
+  --sim: #6c4fc0;
+  --bad: #b8392a;
+  --gap: #7d8796;
+  --code-bg: #eef1f5;
+  --s1: #a85f00;  /* chart: best run */
+  --s2: #141820;  /* chart: latest run */
+  --s3: #6c87b5;
+  --s4: #9aa6b8;
+  --font-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11141a; --surface: #181c24; --ink: #e7eaf0; --muted: #9aa3b2; --rule: #2c3340;
+    --accent: #f0a63a; --accent-soft: #3a2a12; --real: #4fc39f; --sim: #a891ee; --bad: #ef7b69; --gap: #8c96a6;
+    --code-bg: #1f2530; --s1: #f0a63a; --s2: #e7eaf0; --s3: #7f9fd6; --s4: #5d6878;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11141a; --surface: #181c24; --ink: #e7eaf0; --muted: #9aa3b2; --rule: #2c3340;
+  --accent: #f0a63a; --accent-soft: #3a2a12; --real: #4fc39f; --sim: #a891ee; --bad: #ef7b69; --gap: #8c96a6;
+  --code-bg: #1f2530; --s1: #f0a63a; --s2: #e7eaf0; --s3: #7f9fd6; --s4: #5d6878;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink);
+  font-family: var(--font-body); font-size: 17px; line-height: 1.62;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 32px 80px;
+}
+main { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 0; }
+h1, h2, h3, h4 { font-family: var(--font-display); text-wrap: balance; line-height: 1.2; }
+h1 { font-size: 2.4rem; font-weight: 800; margin: 0.2em 0 0.3em; letter-spacing: -0.01em; }
+h2 { font-size: 1.6rem; font-weight: 800; margin: 2.4em 0 0.5em; padding-top: 0.8em; border-top: 2px solid var(--ink); }
+h3 { font-size: 1.15rem; font-weight: 700; margin: 1.8em 0 0.4em; }
+h4 { font-size: 1rem; font-weight: 700; margin: 1.4em 0 0.3em; }
+p { margin: 0.6em 0; }
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.eyebrow { font-family: var(--font-display); font-weight: 700; text-transform: uppercase; letter-spacing: 0.12em; font-size: 0.75rem; color: var(--accent); margin: 0; }
+.lede { font-size: 1.2rem; color: var(--muted); margin-top: 0; }
+.secnum { color: var(--accent); margin-right: 0.35em; }
+code, pre, kbd { font-family: var(--font-mono); font-size: 0.86em; }
+code { background: var(--code-bg); padding: 0.08em 0.35em; border-radius: 3px; overflow-wrap: anywhere; }
+pre { background: var(--code-bg); padding: 12px 14px; border-radius: 4px; overflow-x: auto; line-height: 1.45; }
+pre code { background: none; padding: 0; }
+pre.mermaid { background: var(--surface); border: 1px solid var(--rule); text-align: center; }
+.box { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 14px 18px; margin: 1em 0; }
+.box > :first-child { margin-top: 0; } .box > :last-child { margin-bottom: 0; }
+.example { border-left: 4px solid var(--accent); background: var(--accent-soft); padding: 12px 16px; margin: 1em 0; border-radius: 0 4px 4px 0; }
+.example > :first-child { margin-top: 0; } .example > :last-child { margin-bottom: 0; }
+.example .tag, .myth .tag { font-family: var(--font-display); font-weight: 700; font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase; display: block; margin-bottom: 4px; }
+.myth { border-left: 4px solid var(--bad); background: var(--surface); padding: 12px 16px; margin: 1em 0; border-radius: 0 4px 4px 0; }
+.myth .tag { color: var(--bad); }
+.decision { border: 1px dashed var(--sim); padding: 10px 14px; border-radius: 4px; margin: 1em 0; }
+.decision .tag { font-family: var(--font-display); font-weight: 700; font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--sim); }
+figure { margin: 1.4em 0; }
+figcaption { font-size: 0.88rem; color: var(--muted); margin-top: 6px; }
+.figwrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 10px; }
+.figwrap svg { display: block; width: 100%; height: auto; min-width: 520px; }
+.tablewrap { overflow-x: auto; margin: 1em 0; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; vertical-align: top; padding: 7px 9px; border-bottom: 1px solid var(--rule); }
+th { font-family: var(--font-display); font-weight: 700; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); border-bottom: 2px solid var(--ink); }
+td.num, th.num { text-align: right; }
+.chip { display: inline-block; font-family: var(--font-display); font-weight: 700; font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; padding: 1px 7px; border-radius: 99px; border: 1.5px solid currentColor; white-space: nowrap; }
+.chip.real { color: var(--real); } .chip.sim { color: var(--sim); } .chip.bad { color: var(--bad); } .chip.gap { color: var(--gap); } .chip.part { color: var(--accent); }
+.legend { display: flex; flex-wrap: wrap; gap: 10px 16px; font-size: 0.85rem; color: var(--muted); margin: 0.6em 0; }
+nav.toc { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 14px 18px; margin: 1.2em 0; }
+nav.toc ol { margin: 0.4em 0 0; padding-left: 1.4em; columns: 2 260px; column-gap: 28px; }
+nav.toc li { margin: 0.15em 0; break-inside: avoid; }
+nav.toc a { color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--rule); }
+nav.toc a:hover { color: var(--accent); }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 1.2em 0; }
+.kpi { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 14px; }
+.kpi b { display: block; font-family: var(--font-display); font-size: 1.6rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.kpi span { font-size: 0.82rem; color: var(--muted); line-height: 1.35; display: block; }
+svg text { font-family: var(--font-mono); }
+.ax { stroke: var(--rule); stroke-width: 1; }
+.axt { fill: var(--muted); font-size: 11px; }
+.lbl { fill: var(--ink); font-size: 11px; }
+ul, ol { padding-left: 1.3em; }
+li { margin: 0.25em 0; }
+.small { font-size: 0.88rem; color: var(--muted); }
+@media (max-width: 520px) { body { font-size: 16px; } h1 { font-size: 1.9rem; } h2 { font-size: 1.35rem; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<main>
+<p class="eyebrow">Helios lesson 0002 · Working tree on main @ 72d4bc8 plus uncommitted changes · 30 Oct 2026</p>
+<h1>Helios: state of the engine</h1>
+<p class="lede">What Helios is right now, line by line. What it would take to become a real inference engine. What you must build before you can publish a benchmark against vLLM and others without getting torn apart.</p>
+
+<div class="kpis">
+  <div class="kpi"><b>1,630</b><span>lines of tracked Python, including tests and dead code</span></div>
+  <div class="kpi"><b>179 tok/s</b><span>best measured output throughput (16 concurrent, short prompt, Run 2)</span></div>
+  <div class="kpi"><b>~650 tok/s</b><span>memory-bandwidth ceiling for the same batch on this GPU (estimate, §5.3)</span></div>
+  <div class="kpi"><b>5 of 5</b><span>tests that run pass. 3 test files fail to import. No CI.</span></div>
+</div>
+
+<nav class="toc" aria-label="Contents">
+  <strong>Contents</strong>
+  <ol>
+    <li><a href="#big-picture">The big picture</a></li>
+    <li><a href="#foundations">Foundations: how an LLM produces text</a></li>
+    <li><a href="#serving">Foundations: serving many users at once</a></li>
+    <li><a href="#tour">Code tour: one request, start to finish</a></li>
+    <li><a href="#numbers">What the benchmark numbers say</a></li>
+    <li><a href="#defects">Defects found in the current code</a></li>
+    <li><a href="#gap">The gap to a full inference engine</a></li>
+    <li><a href="#tests">Tests and engineering hygiene</a></li>
+    <li><a href="#bench-plan">How to benchmark against vLLM credibly</a></li>
+    <li><a href="#roadmap">Roadmap and why it is ordered this way</a></li>
+    <li><a href="#risks">Risks in plain words</a></li>
+  </ol>
+</nav>
+
+<div class="box">
+<p><strong>How to read this.</strong> Sections 2 and 3 build up every idea the rest depends on, so nothing later uses a term that has not been defined. If you already know what a KV cache and continuous batching are, skim them, but do not skip the worked numbers. They are computed for <em>your</em> model on <em>your</em> GPU and they come back in sections 5, 7 and 9.</p>
+<p><strong>Evidence labels.</strong> "Measured" means read from a file in <code>benchmarks/output/</code> or from a command run while writing this. "Estimate" means computed from a formula and spec-sheet numbers, never measured. "Verify" means a claim about an outside project that you should check against its current docs before you publish anything that depends on it.</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="big-picture"><span class="secnum">1</span>The big picture</h2>
+
+<p>Helios is a Python program that loads one large language model onto one NVIDIA GPU and answers chat requests over HTTP, in the same request format OpenAI's API uses. Many people can send requests at the same time, and Helios interleaves their work on the GPU so that each person sees tokens streaming back instead of waiting in a line. That interleaving is the entire hard part of an inference engine, and it is what Helios was built to learn.</p>
+
+<p>Today it runs <strong>Qwen2.5-3B-Instruct</strong> (a 3.1-billion-parameter model from Alibaba) in bfloat16 precision on an <strong>RTX 4070 Laptop GPU with 8 GB of memory</strong>, using Hugging Face's <code>transformers</code> library 5.8.0 and PyTorch 2.11 (measured: <code>nvidia-smi</code> and the venv's package versions).</p>
+
+<p>There are five components. Each has one job:</p>
+<ul>
+  <li><strong>API server</strong> (<code>api/server.py</code>, FastAPI). Accepts HTTP requests, turns chat messages into a prompt string, hands it to the scheduler, and streams tokens back to the client as Server-Sent Events (SSE, a simple HTTP format where the server keeps the connection open and writes <code>data: ...</code> lines as results arrive).</li>
+  <li><strong>Scheduler</strong> (<code>scheduler/scheduler.py</code> + <code>scheduler/fcfs.py</code>). An endless loop. Each iteration ("step") decides which requests get GPU time, runs one batched decode, runs some prefill, and pushes new tokens onto each request's queue.</li>
+  <li><strong>Engine</strong> (<code>engine/engine_torch.py</code>). Owns the model and its per-request memory. Knows how to run "prefill" and "decode" (defined in §2) and how to sample a token.</li>
+  <li><strong>Memory manager</strong> (<code>memory/manager.py</code>). A page allocator. It decides whether a new request is admitted. It is <em>bookkeeping only</em>: it never touches GPU memory (§4.5).</li>
+  <li><strong>Benchmark</strong> (<code>benchmarks/throughput.py</code>). Fires N concurrent streaming requests with the OpenAI Python client and records time-to-first-token and throughput into JSON.</li>
+</ul>
+
+<figure>
+<pre class="mermaid">
+flowchart LR
+  C[Client<br/>OpenAI SDK / curl] -->|POST /v1/chat/completions| API[api/server.py<br/>FastAPI + SSE]
+  API -->|submit Request| SCH[scheduler/scheduler.py<br/>async step loop]
+  SCH -->|schedule| FCFS[scheduler/fcfs.py<br/>admission]
+  FCFS -->|can_allocate?| MEM[memory/manager.py<br/>page bookkeeping]
+  SCH -->|prefill / decode_step| ENG[engine/engine_torch.py<br/>TorchEngine]
+  ENG -->|forward pass| HF[HF transformers<br/>Qwen2 model on CUDA]
+  ENG -.->|per-request DynamicCache| KV[(KV tensors<br/>in GPU memory)]
+  SCH -->|tokens via asyncio.Queue| API
+  OLD[engine/engine.py<br/>llama-cpp Engine]:::dead
+  LDR[engine/loader.py, explore.py,<br/>test.py, target/ Rust build]:::dead
+  SCH -. type import only .-> OLD
+  classDef real fill:#17795f22,stroke:#17795f,stroke-width:2px
+  classDef sim fill:#6c4fc022,stroke:#6c4fc0,stroke-width:2px,stroke-dasharray:4 3
+  classDef dead fill:#7d879622,stroke:#7d8796,stroke-dasharray:2 3
+  class API,SCH,FCFS,ENG,HF,KV real
+  class MEM sim
+</pre>
+<figcaption>Architecture as it actually runs. <span class="chip real">real</span> code on the hot path. <span class="chip sim">simulated</span> memory manager: it gates admission but owns no GPU memory. <span class="chip gap">dead</span> leftovers from the llama-cpp era; <code>scheduler.py</code> still imports <code>engine.engine</code> for a type hint, so <code>llama_cpp</code> must be installed for the Torch path to start.</figcaption>
+</figure>
+
+<p>One more fact frames the whole document. The repo's own <code>NEXT_STEPS.md</code> says: <em>"Helios v0.1 is an inference-systems project and experimental serving runtime. It is not intended to compete with production servers such as vLLM."</em> You have now changed that goal. The milestones in that file are still the right first steps, but the definition of "done" moves a long way out. Section 7 measures how far.</p>
+
+<!-- ============================================================ -->
+<h2 id="foundations"><span class="secnum">2</span>Foundations: how an LLM produces text</h2>
+
+<h3>2.1 Tokens and the tokenizer</h3>
+<p>A language model does not read characters. It reads <strong>tokens</strong>: integer IDs, each standing for a chunk of text (a word, part of a word, a space plus a word, or a single byte). The <strong>tokenizer</strong> converts text to IDs and back. Qwen2.5's tokenizer has 151,936 possible IDs (its <code>vocab_size</code>, read from <code>models/qwen2.5-3b-instruct/config.json</code>).</p>
+<div class="example"><span class="tag">Example</span>
+<p>The benchmark's short prompt, "Explain the architecture of a transformer model in detail.", is 16 tokens once wrapped in <code>[INST] … [/INST]</code>, and its long prompt is 433 tokens (measured with the Qwen tokenizer; the benchmark's own word-count estimate says 12 and 400). A rough rule for English is 1 token ≈ 0.75 words.</p></div>
+
+<p>Instruction-tuned models were trained on prompts wrapped in a specific <strong>chat template</strong>, special marker tokens that say who is speaking. Qwen's template looks like <code>&lt;|im_start|&gt;user\nHello&lt;|im_end|&gt;\n&lt;|im_start|&gt;assistant\n</code>. Mistral's looks like <code>[INST] Hello [/INST]</code>. The template ships inside the tokenizer files (<code>tokenizer_config.json</code> → <code>chat_template</code>), and <code>tokenizer.apply_chat_template(messages)</code> renders it. Feeding a model the wrong template still produces text, but the model is now off its training distribution: it may never emit its stop token and answers get worse. Hold onto this; it is defect D1 in §6.</p>
+
+<h3>2.2 The forward pass, logits and sampling</h3>
+<p>A <strong>forward pass</strong> means running token IDs through every layer of the network once. Qwen2.5-3B has 36 layers. The output, for each input position, is a vector of 151,936 numbers called <strong>logits</strong>, one score per possible next token. <strong>Sampling</strong> turns the logits into one chosen token:</p>
+<ol>
+  <li>Divide logits by the <em>temperature</em> (below 1 sharpens the distribution, above 1 flattens it; temperature 0 means "always take the top token", called <strong>greedy</strong> decoding).</li>
+  <li>Apply softmax to get probabilities that sum to 1.</li>
+  <li>Optionally keep only the top-k tokens or the smallest set whose probabilities add to top-p (nucleus sampling).</li>
+  <li>Draw one token at random from what is left.</li>
+</ol>
+<p>The chosen token is appended to the sequence and the process repeats. Generation stops when the model emits an <strong>end-of-sequence (EOS)</strong> token or the request hits its <code>max_tokens</code> limit. Qwen2.5-Instruct has two EOS IDs: 151645 (<code>&lt;|im_end|&gt;</code>) and 151643 (<code>&lt;|endoftext|&gt;</code>), per <code>generation_config.json</code>.</p>
+
+<h3>2.3 Attention, and why generation has two phases</h3>
+<p>Inside each layer, <strong>attention</strong> lets the token at position <em>t</em> look back at every earlier position. To do that, each position computes three vectors: a <em>query</em> (what am I looking for), a <em>key</em> (what do I contain), and a <em>value</em> (what I pass on if selected). Position <em>t</em> compares its query against the keys of positions 0..<em>t</em> and takes a weighted mix of their values.</p>
+<p>Generating a reply therefore has two very different phases:</p>
+<ul>
+  <li><strong>Prefill</strong>: process the whole prompt in one forward pass. All prompt positions are known up front, so the GPU handles hundreds of tokens in parallel. This is <em>compute-heavy</em> and produces the first output token. Its duration is the main part of <strong>time-to-first-token (TTFT)</strong>.</li>
+  <li><strong>Decode</strong>: produce one new token per forward pass, because token <em>t+1</em> cannot be computed until token <em>t</em> has been sampled. Each pass handles only one new position per request.</li>
+</ul>
+
+<h3>2.4 The KV cache, with your model's numbers</h3>
+<p>During decode, the new token needs the keys and values of every earlier position. Recomputing them each step would redo the whole prompt every time. Instead, every engine stores them after computing them once. That store is the <strong>KV cache</strong> (K for keys, V for values). It is the single most important data structure in LLM serving, because it is what fills GPU memory.</p>
+<p>Size per token = 2 (K and V) × layers × KV heads × head dimension × bytes per number. Qwen2.5-3B uses <em>grouped-query attention</em>: 16 query heads share just 2 key/value heads, which shrinks the cache 8×. Head dimension is 2048 hidden ÷ 16 heads = 128.</p>
+<pre><code>KV bytes per token = 2 × 36 layers × 2 KV heads × 128 dims × 2 bytes (bf16)
+                   = 36,864 bytes ≈ 36 KiB</code></pre>
+<div class="example"><span class="tag">Worked example</span>
+<p>A request with the 433-token long prompt that generates 256 tokens ends at 689 tokens. Its cache is 689 × 36,864 B ≈ <strong>25 MB</strong>. Sixteen of those at once is about 406 MB.</p></div>
+
+<p>Now look at the memory you actually have. The weights alone (the two <code>.safetensors</code> files) are 6,171,926,992 bytes (measured with <code>du</code>), about 5.75 GiB of the card's 8 GiB:</p>
+
+<figure>
+<div class="figwrap">
+<svg viewBox="0 0 680 150" role="img" aria-label="GPU memory budget: 8 GiB total, 5.75 GiB weights, roughly 0.6 GiB runtime overhead, roughly 1.6 GiB left for KV cache, of which Helios's simulated pool covers 0.14 GiB">
+  <text x="20" y="22" class="lbl" style="font-weight:600">RTX 4070 Laptop · 8,188 MiB total</text>
+  <!-- scale: 8 GiB = 640px, 80 px per GiB, x0=20 -->
+  <rect x="20" y="36" width="460" height="40" style="fill:var(--s3)" />
+  <rect x="480" y="36" width="48" height="40" style="fill:var(--s4)" />
+  <rect x="528" y="36" width="132" height="40" style="fill:var(--accent)" />
+  <rect x="528" y="36" width="11.2" height="40" style="fill:var(--sim)" />
+  <text x="30" y="61" style="fill:var(--bg);font-size:12px">model weights · 5.75 GiB (measured)</text>
+  <line x1="504" y1="78" x2="504" y2="100" class="ax" />
+  <text x="430" y="114" class="axt">CUDA context + activations ≈ 0.6 GiB (estimate)</text>
+  <line x1="594" y1="30" x2="594" y2="36" class="ax" />
+  <text x="560" y="26" class="axt">KV room ≈ 1.6 GiB</text>
+  <line x1="533" y1="78" x2="533" y2="132" style="stroke:var(--sim)" />
+  <text x="20" y="144" class="axt">purple sliver = Helios's simulated pool, 256 pages × 16 tokens = 4,096 tokens ≈ 0.14 GiB</text>
+  <text x="20" y="128" class="axt">1.6 GiB ÷ 36 KiB/token ≈ 46,000 tokens of real KV capacity</text>
+</svg>
+</div>
+<figcaption>Memory budget, drawn to scale (80 px per GiB). The weights are measured; overhead and KV room are estimates. Two things follow. First, an 8 GB card with a 3B bf16 model has a small KV budget, so batch size and context length are capped by memory before compute. Second, Helios's page pool models only about one-eleventh of the real KV room, and the real cache (HF <code>DynamicCache</code>) grows with no limit at all, so the "memory gate" neither protects against out-of-memory nor uses the memory that exists.</figcaption>
+</figure>
+
+<h3>2.5 Why decode is limited by memory bandwidth, not math</h3>
+<p>To produce one token, every weight in the model must be read from GPU memory into the compute units once. Reading 6.17 GB takes time, set by <strong>memory bandwidth</strong>. The RTX 4070 Laptop GPU has a 128-bit GDDR6 bus at 16 Gbps, which is 256 GB/s (spec-sheet number; verify for your exact laptop, since OEMs vary clocks and power limits).</p>
+<pre><code>minimum time per decode step ≈ weight bytes ÷ bandwidth
+                             = 6.17 GB ÷ 256 GB/s ≈ 24.1 ms
+max single-request speed    ≈ 1 ÷ 0.0241 s ≈ 41.5 tokens/s</code></pre>
+<p>The math per token is small: about 2 floating-point operations per parameter, so 6.2 GFLOP. The GPU can do tens of TFLOPs in bf16, so the math takes well under a millisecond. The GPU spends almost all of a batch-of-one decode step <em>waiting for memory</em>. Engineers call this being <strong>memory-bound</strong>, and a chart of "the best you could possibly do given bandwidth" is a <strong>roofline</strong>.</p>
+
+<div class="myth"><span class="tag">Common misconception</span>
+<p>"Serving 16 users needs 16× the GPU work, so it will be 16× slower." For decode this is wrong. The weights are read once per step no matter how many requests share that step. Adding a 16th request to the batch adds only that request's KV reads (about 10 MB for a 270-token sequence) on top of the 6.17 GB of weights. So up to the point where memory or compute runs out, <strong>batching is almost free</strong>: 16 requests in one step take roughly the same 24.7 ms as one, and throughput rises about 16×. That single fact is why inference engines exist.</p></div>
+
+<!-- ============================================================ -->
+<h2 id="serving"><span class="secnum">3</span>Foundations: serving many users at once</h2>
+
+<h3>3.1 Static batching</h3>
+<p>The simplest batching waits for N requests, runs them together until <em>all</em> finish, then takes the next N. If one request needs 10 tokens and another needs 500, the short one's slot sits idle for 490 steps and new arrivals wait for the whole batch. Helios's Run 1 (§5) behaved like this by accident, because of a <code>max_batch_size=4</code> default.</p>
+
+<h3>3.2 Continuous batching</h3>
+<p><strong>Continuous batching</strong> (also called iteration-level scheduling, introduced by the Orca paper in 2022) re-forms the batch every single step. A finished request leaves immediately and a waiting one joins on the next step. The batch is always as full as memory allows. Every serious engine does this, and Helios now does too.</p>
+
+<h3>3.3 Chunked prefill</h3>
+<p>Prefill of a long prompt is a long GPU call. While it runs, every request that is decoding is frozen, so their users see a stutter. <strong>Chunked prefill</strong> splits a long prompt into fixed-size slices (Helios uses 256 tokens) and processes one slice per step, so decode steps keep happening in between. The best implementations go further and put the prefill chunk and all decode tokens <em>into the same forward pass</em>. That matters because decode alone underuses the GPU's compute, and the prefill chunk fills that idle compute almost for free. Helios runs them as separate forward passes (§4.6).</p>
+
+<h3>3.4 Paged attention</h3>
+<p>If every request's KV cache is one contiguous tensor that grows each step, you either reserve the maximum length up front (wasting memory) or keep reallocating and copying (wasting time and fragmenting memory). <strong>PagedAttention</strong> (the vLLM paper, 2023) borrows the idea of virtual memory from operating systems. GPU memory for KV is one big pool cut into fixed-size <strong>blocks</strong> of, say, 16 tokens. Each request has a <strong>block table</strong>, a list of the block numbers that hold its tokens, in order. The attention kernel follows the block table to find each request's keys and values wherever they sit. Nothing is ever copied to grow a sequence; you just append a block number. Different-length requests batch together with no padding.</p>
+<p>Helios's <code>memory/manager.py</code> implements the <em>bookkeeping half</em> of this (pages, a free list, a per-request page list). The <em>kernel half</em>, an attention computation that reads KV through a block table, does not exist. That missing half is the largest single gap in the project.</p>
+
+<h3>3.5 The metrics that matter</h3>
+<div class="tablewrap"><table>
+<thead><tr><th>Metric</th><th>Definition</th><th>Who cares</th></tr></thead>
+<tbody>
+<tr><td><strong>TTFT</strong></td><td>Time from sending the request to receiving the first token. Mostly queueing plus prefill.</td><td>Chat users: how long before anything appears.</td></tr>
+<tr><td><strong>TPOT / ITL</strong></td><td>Time per output token (average) and inter-token latency (gap between consecutive tokens, as a distribution).</td><td>Users: streaming smoothness. Below about 50 ms (20 tok/s) reads as fluent.</td></tr>
+<tr><td><strong>Output throughput</strong></td><td>Total generated tokens across all requests ÷ wall-clock time of the run.</td><td>Operators: how many users one GPU supports.</td></tr>
+<tr><td><strong>p50 / p95 / p99</strong></td><td>The value that 50%, 95%, 99% of requests beat. Tails expose unfairness that averages hide.</td><td>Everyone. Published benchmarks report p50 and p99 at minimum.</td></tr>
+<tr><td><strong>Goodput</strong></td><td>Requests per second that meet a latency target (for example TTFT &lt; 1 s and TPOT &lt; 50 ms).</td><td>The fairest single number when comparing engines.</td></tr>
+</tbody></table></div>
+<div class="myth"><span class="tag">Measurement trap</span>
+<p>Adding up each request's own tokens-per-second is <em>not</em> throughput. Helios's benchmark does exactly this (<code>sum(tps)</code> in <code>benchmarks/throughput.py</code>). It works only when all requests start and finish together. Run 1 shows how badly it fails otherwise: four requests hung for 2.6 hours, the summed figure reported <strong>43.6 tok/s</strong>, and true wall-clock throughput was <strong>0.4 tok/s</strong>. All charts below use the wall-clock version, <code>sum(tokens) ÷ max(total_ms)</code>, recomputed from the raw per-request data.</p></div>
+
+<!-- ============================================================ -->
+<h2 id="tour"><span class="secnum">4</span>Code tour: one request, start to finish</h2>
+
+<p>This follows a single <code>POST /v1/chat/completions</code> with <code>stream: true</code> through the working tree as it is now. The working tree includes uncommitted changes to <code>engine_torch.py</code>, <code>scheduler.py</code>, <code>types.py</code>, <code>main.py</code>, <code>helios_cli.py</code> and the benchmark (chunked prefill and the prefill token budget). Those changes are not in any commit yet.</p>
+
+<figure>
+<pre class="mermaid">
+sequenceDiagram
+  participant C as Client
+  participant A as api/server.py
+  participant S as Scheduler loop
+  participant F as FCFSStrategy
+  participant E as TorchEngine (GPU)
+  C->>A: POST /v1/chat/completions
+  A->>A: _build_prompt (Mistral [INST] format)
+  A->>S: submit(Request): tokenize, append to waiting
+  A-->>C: StreamingResponse (waits on output_queue)
+  loop every step, under scheduler lock
+    S->>F: schedule(waiting, active)
+    F-->>S: admitted (pages reserved) + decoding list
+    S->>E: decode_step(all DECODING) in a thread
+    E-->>S: {request_id: token}
+    S->>E: prefill(one 256-token chunk) per request, until budget
+    E-->>S: first token or None
+    S->>A: output_queue.put(detokenized text)
+    A-->>C: data: {"delta": {"content": ...}}
+  end
+  S->>A: output_queue.put(STREAM_DONE)
+  A-->>C: final chunk + data: [DONE]
+</pre>
+<figcaption>One request's path. Every arrow on the right side happens inside one scheduler step, which repeats until the request finishes.</figcaption>
+</figure>
+
+<h3>4.1 Entry point: <code>helios_cli.py</code> → <code>main.py</code></h3>
+<p><code>helios serve</code> parses flags and calls <code>main.serve()</code>, which builds the parts and runs the scheduler loop and the uvicorn web server side by side in one asyncio event loop:</p>
+<pre><code>engine = TorchEngine(EngineConfig(
+    model_path="models/qwen2.5-3b-instruct"      # main.py:29-31
+))
+...
+await asyncio.gather(scheduler.run(), server.serve())</code></pre>
+<p>The <code>model_path</code> argument that <code>serve()</code> receives is never used: the path is hard-coded. <code>--model</code>, <code>--n-ctx</code> and <code>--n-gpu-layers</code> are leftovers from the llama-cpp backend and do nothing. The README still describes GGUF files, Mistral, and a <code>"helios"</code> model alias that the code rejects.</p>
+
+<h3>4.2 The API layer: <code>api/server.py</code></h3>
+<p>The handler validates that <code>body.model</code> exactly equals the loaded folder name (<code>qwen2.5-3b-instruct</code>), builds the prompt, creates a <code>Request</code>, and calls <code>scheduler.submit</code>. The prompt builder is the first problem:</p>
+<pre><code>def _build_prompt(messages) -> str:            # api/server.py:24
+    ...
+        if msg.role == "user":
+            prompt += f"[INST] {msg.content} [/INST]"   # Mistral format, sent to Qwen</code></pre>
+<p>A system message also <em>replaces</em> everything built so far (<code>prompt = f"[INST] {msg.content}\n"</code>) instead of prepending. For streaming, the handler returns a generator that awaits <code>request.output_queue</code> and wraps each text piece in an OpenAI <code>chat.completion.chunk</code> object. The final chunk always says <code>finish_reason: "stop"</code>, even when the real reason was hitting <code>max_tokens</code> (the OpenAI value for that is <code>"length"</code>). The request's <code>temperature</code>, <code>top_p</code> and <code>stop</code> fields are accepted and ignored.</p>
+
+<h3>4.3 The scheduler loop: <code>scheduler/scheduler.py</code></h3>
+<pre><code>while self._running:
+    async with self._lock:     # scheduler.py:85
+        await self._step()
+    await asyncio.sleep(0)</code></pre>
+<p>Each <code>_step</code> asks the strategy who runs, then does two things in order: (1) one batched <code>decode_step</code> for every request in <code>DECODING</code>, and (2) prefill chunks for requests in <code>PREFILL</code>, stopping when the step's token budget (256) is spent. GPU calls go through <code>asyncio.to_thread</code>, so the web server keeps accepting connections during inference. But the lock is held across those calls, so <code>submit()</code> and <code>cancel()</code> wait for the GPU work in progress to finish.</p>
+
+<figure>
+<pre class="mermaid">
+stateDiagram-v2
+  [*] --> WAITING: submit()
+  WAITING --> PREFILL: fcfs admits (pages reserved)
+  PREFILL --> PREFILL: one 256-token chunk per step
+  PREFILL --> DECODING: last chunk done, first token sampled
+  DECODING --> DECODING: one token per step
+  DECODING --> COMPLETE: EOS or max_tokens
+  PREFILL --> COMPLETE: first token is EOS
+  WAITING --> CANCELLED: cancel()
+  PREFILL --> CANCELLED: cancel()
+  DECODING --> CANCELLED: cancel()
+  COMPLETE --> [*]
+  CANCELLED --> [*]
+  note right of CANCELLED: PREEMPTED exists in core/types.py but nothing ever sets it
+</pre>
+<figcaption>Request lifecycle (<code>core/types.py: RequestStatus</code>). There is no preemption: once admitted, a request keeps its slot until it ends.</figcaption>
+</figure>
+
+<h3>4.4 Admission: <code>scheduler/fcfs.py</code></h3>
+<p>FCFS means first-come, first-served. Waiting requests are sorted by arrival time and each is admitted if the memory manager has room:</p>
+<pre><code>if not memory_manager.can_allocate(req.max_tokens):   # fcfs.py:34
+    continue</code></pre>
+<p>It reserves pages for <code>max_tokens</code> only, not prompt plus output. A 4,000-token prompt with <code>max_tokens=16</code> reserves one page. A 12-token prompt with <code>max_tokens=256</code> reserves sixteen. Also, <code>continue</code> means a large request that does not fit is skipped while smaller later ones are admitted, so a big request can wait indefinitely (starvation).</p>
+<div class="example"><span class="tag">Example</span>
+<p>Pool = 256 pages. Benchmark requests use <code>max_tokens=256</code> = 16 pages each. So at most 256 ÷ 16 = <strong>16 requests</strong> can be active at once, regardless of the 46,000 tokens of real KV room. Concurrency 17 would queue for no physical reason.</p></div>
+
+<h3>4.5 The memory manager: <code>memory/manager.py</code></h3>
+<p>A clean pool allocator: a dict of <code>Page</code> objects, a set of free IDs, and a map of request → pages. It has 5 passing unit tests. It is a <span class="chip sim">simulation</span>: no tensor ever lives in a page. The <code>extend()</code> method described in its docstring was never written, <code>Page.ref_count</code> (needed for prefix sharing) is unused, and <code>get_fragmentation_ratio()</code> always returns 0. The <code>__main__</code> block calls <code>MemoryManager()</code> with no arguments and would crash.</p>
+
+<h3>4.6 Prefill: <code>TorchEngine.prefill</code></h3>
+<pre><code>chunk = request.prompt_tokens[offset : offset + chunk_size]
+input_ids = torch.tensor([chunk], device="cuda")           # batch of ONE request
+past_kv = self.kv_cache.get(request.request_id)
+output = self.model(input_ids=input_ids, past_key_values=past_kv, use_cache=True)</code></pre>
+<p>Each call processes one chunk of one request in its own forward pass. Eight requests arriving together means eight separate prefill passes. That explains the TTFT staircase in §5.4.</p>
+
+<h3>4.7 Decode: <code>TorchEngine.decode_step</code></h3>
+<p>This is where Run 2's big throughput gain came from: all decoding requests share one forward pass. Because each request's KV cache is its own tensor of a different length, the code builds a padded batch every step:</p>
+
+<figure>
+<div class="figwrap">
+<svg viewBox="0 0 680 250" role="img" aria-label="Diagram: three per-request KV caches of lengths 5, 8 and 3 are left-padded to length 8 and concatenated into a new batched tensor, then sliced back, every step, for each of 36 layers, for both keys and values">
+  <text x="20" y="20" class="lbl" style="font-weight:600">Per-request caches (separate tensors)</text>
+  <text x="380" y="20" class="lbl" style="font-weight:600">New batched tensor, built every step</text>
+  <!-- left: cell 22px -->
+  <g>
+    <text x="20" y="52" class="axt">req A · 5</text>
+    <rect x="90" y="40" width="110" height="18" style="fill:var(--s3)"/>
+    <text x="20" y="84" class="axt">req B · 8</text>
+    <rect x="90" y="72" width="176" height="18" style="fill:var(--s3)"/>
+    <text x="20" y="116" class="axt">req C · 3</text>
+    <rect x="90" y="104" width="66" height="18" style="fill:var(--s3)"/>
+  </g>
+  <path d="M285 80 L360 80" style="stroke:var(--accent);stroke-width:2;fill:none"/>
+  <path d="M352 74 L362 80 L352 86 Z" style="fill:var(--accent)"/>
+  <text x="290" y="70" class="axt">F.pad + cat</text>
+  <g>
+    <rect x="380" y="40" width="66" height="18" style="fill:var(--bad);opacity:0.35"/>
+    <rect x="446" y="40" width="110" height="18" style="fill:var(--s3)"/>
+    <rect x="380" y="72" width="176" height="18" style="fill:var(--s3)"/>
+    <rect x="380" y="104" width="110" height="18" style="fill:var(--bad);opacity:0.35"/>
+    <rect x="490" y="104" width="66" height="18" style="fill:var(--s3)"/>
+    <rect x="556" y="40" width="22" height="18" style="fill:var(--accent)"/>
+    <rect x="556" y="72" width="22" height="18" style="fill:var(--accent)"/>
+    <rect x="556" y="104" width="22" height="18" style="fill:var(--accent)"/>
+    <text x="586" y="84" class="axt">+1 new</text>
+  </g>
+  <rect x="20" y="146" width="14" height="12" style="fill:var(--bad);opacity:0.35"/>
+  <text x="40" y="156" class="axt">padding: copied, attended over (masked), then thrown away</text>
+  <rect x="20" y="166" width="14" height="12" style="fill:var(--accent)"/>
+  <text x="40" y="176" class="axt">the new token's K and V, appended by HF (another full concat)</text>
+  <text x="20" y="204" class="lbl">Repeated for 36 layers × (K and V) every step. Afterwards each request's slice is stored</text>
+  <text x="20" y="220" class="lbl">back and the whole thing is rebuilt next step. At 16 requests that is 1,152 pad calls,</text>
+  <text x="20" y="236" class="lbl">72 concatenations and 1,152 slices per token, plus ~2 full copies of every live KV cache.</text>
+</svg>
+</div>
+<figcaption>What <code>decode_step</code> does (<code>engine_torch.py:100-170</code>). Correct, and a big improvement over one forward pass per request. But it is the exact cost PagedAttention exists to remove.</figcaption>
+</figure>
+
+<p>Two costs come out of this, and both get worse as you scale:</p>
+<ul>
+  <li><strong>Memory traffic.</strong> 16 requests × 270 tokens × 36 KiB ≈ 159 MB per copy, about 2 copies per step, ≈ 318 MB ≈ 1.2 ms at 256 GB/s (estimate). At 2,048-token contexts that becomes about 2.4 GB and roughly 9 ms per step, over a third of the 24 ms weight-read floor.</li>
+  <li><strong>Launch overhead.</strong> Every small PyTorch operation is a separate GPU <em>kernel launch</em> issued from Python, costing roughly 5–10 µs of CPU time each. About 2,400 extra launches per step is on the order of 10–25 ms (estimate; profile with <code>torch.profiler</code> to confirm). Production engines remove this with <strong>CUDA graphs</strong>, which record a whole decode step once and replay it with one launch.</li>
+</ul>
+<p>Sampling (<code>_sample</code>) then runs per request in Python: softmax, a full sort of 151,936 probabilities, and <code>.item()</code>, which forces the CPU to wait for the GPU. Sixteen requests means sixteen sorts and sixteen syncs per step. Temperature and top-p are hard-coded to 0.7 and 0.9.</p>
+
+<h3>4.8 Finishing a request</h3>
+<pre><code>req.generated_tokens.append(next_token)
+if self.engine.is_eos(next_token) or len(req.generated_tokens) >= req.max_tokens:
+    await self._complete_request(req)          # scheduler.py:137 — token never sent
+else:
+    await req.output_queue.put(self.engine.detokenize([next_token]))</code></pre>
+<p>When the limit is reached, the last token is counted but never sent. That is why every benchmark request shows exactly <strong>255</strong> tokens for <code>max_tokens=256</code>, while the API's <code>usage.completion_tokens</code> says 256. Each token is also detokenized on its own, which breaks characters that span several tokens (emoji and most CJK text decode to the replacement character <code>&#xFFFD;</code>).</p>
+
+<!-- ============================================================ -->
+<h2 id="numbers"><span class="secnum">5</span>What the benchmark numbers say</h2>
+
+<p>Five result files exist. All use Qwen2.5-3B, <code>max_tokens=256</code>, concurrency 1/4/8/16, on the laptop GPU. Every number in this section was recomputed from the raw <code>per_request</code> data in each JSON.</p>
+
+<div class="tablewrap"><table>
+<thead><tr><th>Run</th><th>File</th><th>Code state</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><code>throughput_20260522_132213.json</code></td><td>Serial decode loop, <code>max_batch_size=4</code> bug</td></tr>
+<tr><td>2</td><td><code>throughput_20260524_200446.json</code></td><td>Batched decode, memory-gated admission (≈ commit 72d4bc8)</td></tr>
+<tr><td>3</td><td><code>throughput_20260525_014815.json</code> (untracked)</td><td>+ chunked prefill</td></tr>
+<tr><td>3b</td><td><code>throughput_20260525_100152.json</code> (untracked)</td><td>Same day as Run 3, not described in <code>notes.md</code>; code state unknown</td></tr>
+<tr><td>4</td><td><code>throughput_20260530_023958.json</code> (untracked)</td><td>+ prefill token budget (current working tree)</td></tr>
+</tbody></table></div>
+
+<h3>5.1 Throughput vs concurrency</h3>
+<figure>
+<div class="figwrap">
+<svg viewBox="0 0 700 310" role="img" aria-label="Line chart of wall-clock output throughput versus concurrency for five runs, with the memory-bandwidth ceiling">
+  <!-- x(c)=60+log2(c)/4*560 ; y(v)=270-1.1v -->
+  <line x1="60" y1="270" x2="640" y2="270" class="ax"/>
+  <line x1="60" y1="215" x2="640" y2="215" class="ax" style="stroke-dasharray:2 4"/>
+  <line x1="60" y1="160" x2="640" y2="160" class="ax" style="stroke-dasharray:2 4"/>
+  <line x1="60" y1="105" x2="640" y2="105" class="ax" style="stroke-dasharray:2 4"/>
+  <line x1="60" y1="50" x2="640" y2="50" class="ax" style="stroke-dasharray:2 4"/>
+  <text x="52" y="274" class="axt" text-anchor="end">0</text>
+  <text x="52" y="219" class="axt" text-anchor="end">50</text>
+  <text x="52" y="164" class="axt" text-anchor="end">100</text>
+  <text x="52" y="109" class="axt" text-anchor="end">150</text>
+  <text x="52" y="54" class="axt" text-anchor="end">200</text>
+  <text x="14" y="160" class="axt" transform="rotate(-90 14 160)" text-anchor="middle">output tokens / s (wall clock)</text>
+  <text x="60" y="290" class="axt" text-anchor="middle">1</text>
+  <text x="340" y="290" class="axt" text-anchor="middle">4</text>
+  <text x="480" y="290" class="axt" text-anchor="middle">8</text>
+  <text x="620" y="290" class="axt" text-anchor="middle">16</text>
+  <text x="340" y="305" class="axt" text-anchor="middle">concurrent requests (log scale)</text>
+  <!-- ceiling -->
+  <polyline points="60,224.4 340,87.4 377.8,50" style="fill:none;stroke:var(--accent);stroke-width:1.5;stroke-dasharray:6 4"/>
+  <text x="384" y="46" class="axt" style="fill:var(--accent)">bandwidth ceiling ≈ 41.5 × batch → ≈ 648 at 16 (off chart)</text>
+  <!-- Run1 -->
+  <polyline points="60,244.5 340,244.2 480,244.0 620,269.6" style="fill:none;stroke:var(--s4);stroke-width:1.5;stroke-dasharray:3 3"/>
+  <!-- Run3 -->
+  <polyline points="60,248.1 340,201.5 480,166.2 620,118.1" style="fill:none;stroke:var(--s3);stroke-width:1.5"/>
+  <!-- Run3b -->
+  <polyline points="60,254.6 340,211.9 480,158.6 620,87.5" style="fill:none;stroke:var(--s3);stroke-width:1.5;stroke-dasharray:5 3"/>
+  <!-- Run4 -->
+  <polyline points="60,255.9 340,215.3 480,179.8 620,132.1" style="fill:none;stroke:var(--s2);stroke-width:2.5"/>
+  <!-- Run2 -->
+  <polyline points="60,246.1 340,187.8 480,133.4 620,73.1" style="fill:none;stroke:var(--s1);stroke-width:2.5"/>
+  <circle cx="620" cy="73.1" r="4" style="fill:var(--s1)"/>
+  <circle cx="620" cy="132.1" r="4" style="fill:var(--s2)"/>
+  <text x="628" y="70" class="lbl">Run 2 · 179</text>
+  <text x="628" y="91" class="axt">Run 3b · 166</text>
+  <text x="628" y="122" class="axt">Run 3 · 138</text>
+  <text x="628" y="140" class="lbl">Run 4 · 125</text>
+  <text x="628" y="266" class="axt">Run 1 · 0.4</text>
+</svg>
+</div>
+<figcaption>Short prompt (16 tokens), measured. Run 2 (amber) is the best result so far; Run 4 (bold, current code) is lower at every concurrency. The dashed amber line is the estimated bandwidth ceiling from §2.5; it leaves the chart at about 5 concurrent requests and reaches roughly 648 tok/s at 16. Run 1 collapses to 0.4 tok/s at 16 because four requests hung for 2.6 hours.</figcaption>
+</figure>
+
+<h3>5.2 Unexplained run-to-run swings</h3>
+<p>Decode time per token can be estimated from single-request runs as (total time − TTFT) ÷ 254 remaining tokens:</p>
+<figure>
+<div class="figwrap">
+<svg viewBox="0 0 680 220" role="img" aria-label="Bar chart of milliseconds per decode step at concurrency 1 for each run, compared with the 24 millisecond bandwidth floor">
+  <!-- scale: 6.25 px per ms, x0=110 -->
+  <line x1="110" y1="20" x2="110" y2="190" class="ax"/>
+  <line x1="260.6" y1="20" x2="260.6" y2="190" style="stroke:var(--accent);stroke-dasharray:5 4"/>
+  <text x="266" y="30" class="axt" style="fill:var(--accent)">floor 24.1 ms</text>
+  <text x="100" y="47" class="axt" text-anchor="end">Run 1</text>
+  <rect x="110" y="36" width="261.9" height="16" style="fill:var(--s4)"/><text x="378" y="48" class="lbl">41.9 ms</text>
+  <text x="100" y="77" class="axt" text-anchor="end">Run 2</text>
+  <rect x="110" y="66" width="280" height="16" style="fill:var(--s1)"/><text x="396" y="78" class="lbl">44.8 ms</text>
+  <text x="100" y="107" class="axt" text-anchor="end">Run 3</text>
+  <rect x="110" y="96" width="306.9" height="16" style="fill:var(--s3)"/><text x="423" y="108" class="lbl">49.1 ms</text>
+  <text x="100" y="137" class="axt" text-anchor="end">Run 3b</text>
+  <rect x="110" y="126" width="439.4" height="16" style="fill:var(--s3)"/><text x="556" y="138" class="lbl">70.3 ms</text>
+  <text x="100" y="167" class="axt" text-anchor="end">Run 4</text>
+  <rect x="110" y="156" width="481.3" height="16" style="fill:var(--s2)"/><text x="598" y="168" class="lbl">77.0 ms</text>
+  <text x="110" y="210" class="axt">0</text><text x="235" y="210" class="axt">20</text><text x="360" y="210" class="axt">40</text><text x="485" y="210" class="axt">60</text><text x="610" y="210" class="axt">80 ms per token</text>
+</svg>
+</div>
+<figcaption>Concurrency 1, short prompt. Measured times, derived per token. Runs 3 and 3b were taken about 8 hours apart on the same day, and single-stream decode moved from 49 ms to 70 ms. That swing (43%) is larger than any improvement you have shipped. On a laptop the likely causes are thermal throttling, power mode, battery vs AC, and background load, but none of these was recorded, so the cause is unproven. Code is a possible contributor too: from Run 2 on, even a batch of one goes through the pad, concatenate and <code>_make_cache</code> rebuild every step, which Run 1 did not.</figcaption>
+</figure>
+<p>This is the single most important finding for publishing. Until runs are repeated under recorded, controlled conditions, you cannot tell a code regression from a hot laptop. <code>notes.md</code> already suspected this for Run 4; the data cannot separate environment from code changes, because neither the commit nor the conditions were recorded.</p>
+
+<h3>5.3 Distance to the roofline</h3>
+<div class="tablewrap"><table>
+<thead><tr><th>Concurrency</th><th class="num">Bandwidth ceiling (est.)</th><th class="num">Best measured</th><th class="num">Latest (Run 4)</th><th class="num">Best as % of ceiling</th></tr></thead>
+<tbody>
+<tr><td>1</td><td class="num">41.5 tok/s</td><td class="num">23.2 (Run 1)</td><td class="num">12.8</td><td class="num">56%</td></tr>
+<tr><td>4</td><td class="num">≈ 165</td><td class="num">74.7 (Run 2)</td><td class="num">49.7</td><td class="num">45%</td></tr>
+<tr><td>8</td><td class="num">≈ 328</td><td class="num">124.2 (Run 2)</td><td class="num">82.0</td><td class="num">38%</td></tr>
+<tr><td>16</td><td class="num">≈ 648</td><td class="num">179.0 (Run 2)</td><td class="num">125.4</td><td class="num">28%</td></tr>
+</tbody></table></div>
+<p>The ceiling assumes each step reads all weights once plus every request's KV (about 270 tokens each). The fraction of the ceiling Helios reaches <em>falls</em> as batch size grows. That is the signature of per-request overhead: work that scales with the number of requests (padding copies, Python loops, per-request sampling and syncs) instead of work shared across the batch. Mature engines typically reach a large fraction of the bandwidth ceiling at these batch sizes. How large on this exact GPU is what your vLLM baseline run will tell you; do not quote a figure until you have measured it.</p>
+
+<h3>5.4 The long-prompt TTFT staircase</h3>
+<figure>
+<div class="figwrap">
+<svg viewBox="0 0 680 250" role="img" aria-label="Dot chart of time to first token for each of 8 concurrent long-prompt requests in Run 3 and Run 4">
+  <!-- x rank 1..8: 90 + (i-1)*70 ; y(v)=210 - v*0.05 (3500 -> 35) -->
+  <line x1="70" y1="210" x2="640" y2="210" class="ax"/>
+  <line x1="70" y1="160" x2="640" y2="160" class="ax" style="stroke-dasharray:2 4"/>
+  <line x1="70" y1="110" x2="640" y2="110" class="ax" style="stroke-dasharray:2 4"/>
+  <line x1="70" y1="60" x2="640" y2="60" class="ax" style="stroke-dasharray:2 4"/>
+  <text x="62" y="214" class="axt" text-anchor="end">0</text>
+  <text x="62" y="164" class="axt" text-anchor="end">1 s</text>
+  <text x="62" y="114" class="axt" text-anchor="end">2 s</text>
+  <text x="62" y="64" class="axt" text-anchor="end">3 s</text>
+  <g style="fill:var(--s3)">
+    <circle cx="90" cy="152.8" r="5"/><circle cx="160" cy="149.8" r="5"/><circle cx="230" cy="146.6" r="5"/><circle cx="300" cy="142.6" r="5"/>
+    <circle cx="370" cy="139.6" r="5"/><circle cx="440" cy="136.7" r="5"/><circle cx="510" cy="133.8" r="5"/><circle cx="580" cy="130.2" r="5"/>
+  </g>
+  <g style="fill:var(--s2)">
+    <circle cx="90" cy="184" r="5"/><circle cx="160" cy="164.3" r="5"/><circle cx="230" cy="144.5" r="5"/><circle cx="300" cy="125.6" r="5"/>
+    <circle cx="370" cy="105.7" r="5"/><circle cx="440" cy="84.9" r="5"/><circle cx="510" cy="63.7" r="5"/><circle cx="580" cy="40.8" r="5"/>
+  </g>
+  <text x="590" y="126" class="axt">Run 3: 1.1–1.6 s</text>
+  <text x="590" y="40" class="lbl">Run 4: 0.5–3.4 s</text>
+  <text x="90" y="230" class="axt" text-anchor="middle">1st</text><text x="580" y="230" class="axt" text-anchor="middle">8th</text>
+  <text x="335" y="230" class="axt" text-anchor="middle">requests sorted by TTFT</text>
+</svg>
+</div>
+<figcaption>Eight concurrent 433-token prompts, measured per-request TTFT. Run 3 processed every chunk of every request before decoding, so everyone waited about the same. Run 4's budget lets one 256-token chunk through per step, so requests are served one after another in steps of about 400 ms: p50 got worse and p95 doubled. The real fix is to batch prefill chunks from several requests into one forward pass, not to tune the budget.</figcaption>
+</figure>
+
+<h3>5.5 Why these numbers cannot be published yet</h3>
+<ul>
+  <li><strong>Wrong chat template.</strong> Qwen received Mistral-format prompts, so output quality and stop behaviour are not representative.</li>
+  <li><strong>Uncontrolled conditions.</strong> One trial per configuration; no record of power mode, temperature, clocks, driver or commit.</li>
+  <li><strong>Client-side counting.</strong> Tokens are counted as non-empty SSE chunks. That only works because Helios sends one token per chunk; other engines batch several tokens per chunk, so the same script would miscount them.</li>
+  <li><strong>Summed throughput</strong> instead of wall-clock (fixed in this document's charts, not in the script).</li>
+  <li><strong>No inter-token latency</strong> distribution, no p99, no request-rate sweep, no failure count.</li>
+  <li><strong>Two prompts only</strong>, both fixed text; no realistic mix of lengths.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="defects"><span class="secnum">6</span>Defects found in the current code</h2>
+<p>Every row below was confirmed by reading the code, and the file and line refer to the working tree. Severity: <span class="chip bad">correctness</span> gives wrong output or leaks resources; <span class="chip part">fidelity</span> makes Helios behave differently from what an OpenAI client expects; <span class="chip gap">hygiene</span> breaks setup or misleads readers.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>#</th><th>Where</th><th>What is wrong</th><th>Severity</th></tr></thead>
+<tbody>
+<tr><td>D1</td><td><code>api/server.py:24</code></td><td>Mistral <code>[INST]</code> prompt sent to Qwen. A system message overwrites earlier text. Fix: <code>tokenizer.apply_chat_template(messages, add_generation_prompt=True)</code>.</td><td><span class="chip bad">correctness</span></td></tr>
+<tr><td>D2</td><td><code>scheduler.py:137, :162</code></td><td>Final token at <code>max_tokens</code> is never streamed. <code>max_tokens=1</code> returns empty text. <code>usage</code> disagrees with content by one.</td><td><span class="chip bad">correctness</span></td></tr>
+<tr><td>D3</td><td><code>scheduler.py:56-73</code></td><td><code>cancel()</code> frees simulated pages but never calls <code>engine.free()</code>, so the request's KV tensors stay on the GPU forever. A client that disconnects is not cancelled at all.</td><td><span class="chip bad">correctness</span></td></tr>
+<tr><td>D4</td><td><code>engine_torch.py:186</code></td><td><code>is_eos</code> checks one ID; Qwen has two (151645, 151643).</td><td><span class="chip bad">correctness</span></td></tr>
+<tr><td>D5</td><td><code>fcfs.py:34</code></td><td>Admission reserves <code>max_tokens</code> pages, ignoring prompt length. The real cache is unbounded, so a burst of long prompts can run the GPU out of memory, while the pool caps concurrency at 16 for no physical reason. Large requests can starve.</td><td><span class="chip bad">correctness</span></td></tr>
+<tr><td>D6</td><td><code>scheduler.py:140</code></td><td>Per-token detokenization corrupts multi-token characters. Fix: incremental detokenization (decode the running suffix and emit only new complete text).</td><td><span class="chip bad">correctness</span></td></tr>
+<tr><td>D7</td><td><code>scheduler.py:85</code></td><td>Lock held during GPU work, so submit and cancel stall behind inference.</td><td><span class="chip part">fidelity</span></td></tr>
+<tr><td>D8</td><td><code>engine_torch.py:172</code></td><td>Sampling ignores the request's temperature, top_p, top_k, seed and stop. No greedy mode, so outputs cannot be compared token for token with other engines.</td><td><span class="chip part">fidelity</span></td></tr>
+<tr><td>D9</td><td><code>api/server.py:93, :167</code></td><td><code>finish_reason</code> is always <code>"stop"</code>, never <code>"length"</code>. Streaming responses have no <code>usage</code>. <code>/v1/completions</code> rejects <code>stream=true</code>, which is what most benchmark clients send by default.</td><td><span class="chip part">fidelity</span></td></tr>
+<tr><td>D10</td><td><code>api/server.py:281</code></td><td><code>/v1/models</code> lists <em>files</em> in <code>models/</code>, so it shows the unused GGUF file and not the loaded Qwen directory.</td><td><span class="chip part">fidelity</span></td></tr>
+<tr><td>D11</td><td><code>main.py:29</code>, <code>helios_cli.py</code>, README</td><td><code>--model</code> ignored; model path hard-coded; README documents a backend (llama-cpp, GGUF, Mistral) that is no longer used.</td><td><span class="chip gap">hygiene</span></td></tr>
+<tr><td>D12</td><td><code>requirements.txt</code></td><td>UTF-16 encoded <code>pip freeze</code> (measured with <code>file</code>). It lists <code>llama_cpp_python</code> but not <code>torch</code> or <code>transformers</code>, and includes an editable <code>git+ssh</code> line. A fresh clone cannot install the engine that runs.</td><td><span class="chip gap">hygiene</span></td></tr>
+<tr><td>D13</td><td><code>scheduler.py:7</code></td><td>Imports <code>engine.engine</code> (llama-cpp) for a type hint, so the Torch server requires <code>llama_cpp</code>.</td><td><span class="chip gap">hygiene</span></td></tr>
+<tr><td>D14</td><td>repo root</td><td>Dead code and artifacts: <code>engine/engine.py</code>, <code>engine/loader.py</code>, <code>explore.py</code>, <code>test.py</code>, <code>target/</code> (an orphan Rust/maturin build), <code>src/helios.egg-info</code>, a root <code>__init__.py</code> that confuses imports, and three <code>EngineConfig</code> classes in three files.</td><td><span class="chip gap">hygiene</span></td></tr>
+</tbody></table></div>
+
+<!-- ============================================================ -->
+<h2 id="gap"><span class="secnum">7</span>The gap to a full inference engine</h2>
+<p>A "full-blown" engine is a stack of layers. The matrix compares Helios with three widely used open-source engines. The comparison columns describe documented features as of this writing; <strong>verify each against current docs before publishing</strong>, since these projects change monthly.</p>
+
+<div class="legend"><span><span class="chip real">has</span> implemented</span><span><span class="chip part">partial</span> limited or different design</span><span><span class="chip sim">simulated</span> bookkeeping only</span><span><span class="chip gap">missing</span> absent</span></div>
+
+<div class="tablewrap"><table>
+<thead><tr><th>Capability</th><th>Why it matters</th><th>Helios</th><th>vLLM</th><th>SGLang</th><th>llama.cpp server</th></tr></thead>
+<tbody>
+<tr><td colspan="6"><strong>Memory and kernels</strong></td></tr>
+<tr><td>Paged KV cache</td><td>No copies, no padding, near-zero waste</td><td><span class="chip sim">simulated</span></td><td><span class="chip real">has</span></td><td><span class="chip real">has</span></td><td><span class="chip part">slots</span></td></tr>
+<tr><td>Fused attention kernels (FlashAttention / FlashInfer)</td><td>Attention reads KV once, in fast on-chip memory</td><td><span class="chip part">HF default SDPA</span></td><td><span class="chip real">has</span></td><td><span class="chip real">has</span></td><td><span class="chip real">custom CUDA</span></td></tr>
+<tr><td>CUDA graphs for decode</td><td>Removes thousands of kernel launches per step</td><td><span class="chip gap">missing</span></td><td><span class="chip real">has</span></td><td><span class="chip real">has</span></td><td><span class="chip real">has</span></td></tr>
+<tr><td>Quantization (FP8, AWQ, GPTQ, GGUF)</td><td>Smaller weights = faster decode and more KV room. Critical on 8 GB.</td><td><span class="chip gap">missing</span></td><td><span class="chip real">has</span></td><td><span class="chip real">has</span></td><td><span class="chip real">has</span></td></tr>
+<tr><td colspan="6"><strong>Execution and scheduling</strong></td></tr>
+<tr><td>Continuous batching</td><td>Full batch every step</td><td><span class="chip real">has</span></td><td><span class="chip real">has</span></td><td><span class="chip real">has</span></td><td><span class="chip real">has</span></td></tr>
+<tr><td>Mixed prefill + decode in one forward pass</td><td>Prefill uses compute that decode leaves idle</td><td><span class="chip gap">missing</span></td><td><span class="chip real">has</span></td><td><span class="chip real">has</span></td><td><span class="chip real">has</span></td></tr>
+<tr><td>Batched prefill across requests</td><td>Avoids the TTFT staircase (§5.4)</td><td><span class="chip gap">missing</span></td><td><span class="chip real">has</span></td><td><span class="chip real">has</span></td><td><span class="chip real">has</span></td></tr>
+<tr><td>Prefix caching</td><td>Reuse KV of shared system prompts and multi-turn history</td><td><span class="chip gap">missing</span></td><td><span class="chip real">has</span></td><td><span class="chip real">radix tree</span></td><td><span class="chip part">per slot</span></td></tr>
+<tr><td>Preemption (recompute or swap)</td><td>Survive memory pressure without OOM</td><td><span class="chip gap">enum only</span></td><td><span class="chip real">has</span></td><td><span class="chip real">has</span></td><td><span class="chip gap">n/a</span></td></tr>
+<tr><td>GPU-side batched sampling</td><td>No per-request CPU syncs</td><td><span class="chip gap">missing</span></td><td><span class="chip real">has</span></td><td><span class="chip real">has</span></td><td><span class="chip real">has</span></td></tr>
+<tr><td>Speculative decoding</td><td>Several tokens per step at batch 1</td><td><span class="chip gap">missing</span></td><td><span class="chip real">has</span></td><td><span class="chip real">has</span></td><td><span class="chip real">has</span></td></tr>
+<tr><td>CPU work overlapped with GPU</td><td>Scheduling and detokenizing while the GPU runs</td><td><span class="chip gap">missing</span></td><td><span class="chip real">has</span></td><td><span class="chip real">has</span></td><td><span class="chip part">C++</span></td></tr>
+<tr><td>Multi-GPU (tensor / pipeline parallel)</td><td>Models bigger than one card</td><td><span class="chip gap">out of scope</span></td><td><span class="chip real">has</span></td><td><span class="chip real">has</span></td><td><span class="chip part">layer split</span></td></tr>
+<tr><td colspan="6"><strong>API and behaviour</strong></td></tr>
+<tr><td>Chat templates from tokenizer</td><td>Correct prompts for any model</td><td><span class="chip gap">wrong</span></td><td><span class="chip real">has</span></td><td><span class="chip real">has</span></td><td><span class="chip real">has</span></td></tr>
+<tr><td>Full sampling params, seed, stop, logprobs, n</td><td>OpenAI compatibility and reproducibility</td><td><span class="chip gap">ignored</span></td><td><span class="chip real">has</span></td><td><span class="chip real">has</span></td><td><span class="chip real">has</span></td></tr>
+<tr><td>Structured output (JSON schema, grammar)</td><td>Tool calling, agents</td><td><span class="chip gap">missing</span></td><td><span class="chip real">has</span></td><td><span class="chip real">has</span></td><td><span class="chip real">has</span></td></tr>
+<tr><td>Prometheus metrics</td><td>Operability</td><td><span class="chip part">JSON, simulated pages</span></td><td><span class="chip real">has</span></td><td><span class="chip real">has</span></td><td><span class="chip real">has</span></td></tr>
+<tr><td colspan="6"><strong>Platform</strong></td></tr>
+<tr><td>Native Windows</td><td>Your machine; a possible niche</td><td><span class="chip real">has</span></td><td><span class="chip gap">Linux / WSL2</span></td><td><span class="chip gap">Linux / WSL2</span></td><td><span class="chip real">has</span></td></tr>
+<tr><td>Model architectures</td><td>Usefulness</td><td><span class="chip part">any HF causal LM, in principle</span></td><td><span class="chip real">hundreds</span></td><td><span class="chip real">many</span></td><td><span class="chip real">many (GGUF)</span></td></tr>
+</tbody></table></div>
+
+<div class="decision"><span class="tag">Decision you have to make: what Helios is competing on</span>
+<p>Matching vLLM feature for feature is a multi-person, multi-year effort. Its contributors number in the hundreds. A single engineer can still publish a credible, interesting engine by picking a narrow claim and winning it. Three realistic framings:</p>
+<ol>
+<li><strong>"Small and readable, close to vLLM on one GPU."</strong> Projects like nano-vllm (about 1,200 lines of Python, per its README) report throughput comparable to vLLM in offline benchmarks (verify before citing) by doing paged KV, FlashAttention, CUDA graphs and batched sampling, and nothing else. This proves the gap in §5.3 can be closed with known techniques. The pitch is clarity plus measured performance.</li>
+<li><strong>"Best serving engine for a consumer GPU on Windows."</strong> vLLM and SGLang are Linux-only; llama.cpp is the incumbent. You would need quantization and would be measured mainly against llama.cpp and Ollama.</li>
+<li><strong>"A scheduling research platform."</strong> Publish policy comparisons (FCFS vs shortest-job-first vs fair chunked prefill) with clean methodology and use vLLM as a reference point, not an opponent.</li>
+</ol>
+<p>The roadmap in §10 is the same for its first three phases whichever you pick. The choice matters from Phase 4 on.</p></div>
+
+<!-- ============================================================ -->
+<h2 id="tests"><span class="secnum">8</span>Tests and engineering hygiene</h2>
+
+<h3>8.1 What exists today (measured)</h3>
+<pre><code>$ venv/Scripts/python -m pytest --collect-only -q
+ERROR engine/test_torch_engine.py
+ERROR tests/engine/test_engine.py
+ERROR tests/scheduler/test_scheduler_manual.py
+5 tests collected, 3 errors
+
+$ venv/Scripts/python -m pytest tests/memory -q
+5 passed in 0.02s</code></pre>
+<ul>
+  <li><code>tests/memory/test_memory.py</code>: 5 real unit tests of the page allocator. They pass. They test a component that does not touch the GPU.</li>
+  <li><code>tests/engine/test_engine.py</code>: tests the dead llama-cpp engine against a GGUF file. Fails to import (<code>'engine' is not a package</code>: no <code>engine/__init__.py</code>, plus the root <code>__init__.py</code> confuses package discovery).</li>
+  <li><code>tests/scheduler/test_scheduler_manual.py</code>: a manual script, not a test. It passes <code>max_batch_size</code>, which <code>Scheduler</code> no longer accepts.</li>
+  <li><code>engine/test_torch_engine.py</code>: a script that passes a string where <code>EngineConfig</code> is required; would crash.</li>
+  <li>No API tests, no fake engine, no GPU smoke test, no CI, no linter or type checker configuration.</li>
+</ul>
+
+<h3>8.2 What a serious engine's test suite looks like</h3>
+<div class="tablewrap"><table>
+<thead><tr><th>Layer</th><th>What it proves</th><th>Needs GPU?</th><th>Concrete first test</th></tr></thead>
+<tbody>
+<tr><td>Unit: allocator, block tables</td><td>Pages never double-allocated or leaked</td><td>No</td><td>Allocate, free, cancel 1,000 random requests; assert free count returns to total.</td></tr>
+<tr><td>Scheduler with a fake engine</td><td>Admission, ordering, EOS, max_tokens, cancel, no starvation</td><td>No</td><td>Fake engine returns token = step number. Submit 3 requests with <code>max_tokens</code> 1, 5, 50; assert exact token counts and that the 1-token request gets its token (catches D2).</td></tr>
+<tr><td>API contract</td><td>OpenAI clients work; errors are clean</td><td>No</td><td>Run the FastAPI app with <code>httpx.ASGITransport</code> and the fake engine; assert stream chunks, <code>[DONE]</code>, <code>finish_reason="length"</code>.</td></tr>
+<tr><td>Numerical oracle</td><td>Your batching and caching do not change the math</td><td>Yes</td><td>Greedy decode 64 tokens with Helios and with <code>model.generate(do_sample=False)</code>; tokens must match exactly for batch size 1.</td></tr>
+<tr><td>Batch invariance</td><td>A request's output does not depend on its neighbours</td><td>Yes</td><td>Same prompt alone vs in a batch of 8 mixed lengths, greedy. Expect identical tokens or divergence only late and rarely (bf16 rounding differs by batch shape). Track the first-divergence position as a metric.</td></tr>
+<tr><td>Stress and leak</td><td>No hangs, no GPU memory growth</td><td>Yes</td><td>500 requests with random lengths and 20% random cancels; assert all finish and <code>torch.cuda.memory_allocated()</code> returns to baseline (catches D3).</td></tr>
+<tr><td>Performance regression</td><td>Speed does not silently drop</td><td>Yes</td><td>Fixed benchmark in CI on a self-hosted GPU runner, or a nightly local run that fails if throughput falls more than the measured noise band.</td></tr>
+</tbody></table></div>
+<p>The numerical oracle matters most once you start writing kernels. Paged attention and CUDA graphs are where subtle bugs live (an off-by-one in a block table produces fluent but wrong text), and the only reliable detector is comparing tokens against a known-correct implementation.</p>
+
+<!-- ============================================================ -->
+<h2 id="bench-plan"><span class="secnum">9</span>How to benchmark against vLLM credibly</h2>
+<p>A comparison benchmark is a claim that other engineers will try to reproduce and attack. The rules below exist because each one is a known way that published LLM benchmarks have been discredited.</p>
+
+<h3>9.1 Engines to include</h3>
+<div class="tablewrap"><table>
+<thead><tr><th>Engine</th><th>Same weights possible?</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>vLLM</td><td>Yes, bf16 safetensors</td><td>The reference everyone expects. Linux only, so run it in WSL2 or Docker with GPU passthrough. Set <code>--max-model-len</code> and <code>--gpu-memory-utilization</code> explicitly; with 6.2 GB of weights on 8 GB the defaults may not start.</td></tr>
+<tr><td>SGLang</td><td>Yes</td><td>Strong on prefix-heavy workloads. Also Linux only.</td></tr>
+<tr><td>llama.cpp server</td><td>Only via GGUF conversion</td><td>A bf16 or f16 GGUF of the same model is like-for-like in precision. Comparing against a Q4 quant compares precisions, not engines; label it separately if you do.</td></tr>
+<tr><td>Ollama</td><td>GGUF, usually quantized</td><td>Built on llama.cpp. Useful as a "what most people run" reference, not as an engine comparison.</td></tr>
+<tr><td>HF <code>transformers</code> baseline</td><td>Yes</td><td>The floor Helios is built on. Shows how much Helios adds over naive serving.</td></tr>
+<tr><td>TGI, TensorRT-LLM, LMDeploy</td><td>Varies</td><td>Optional. Check maintenance status and consumer-GPU support before investing time (verify).</td></tr>
+</tbody></table></div>
+
+<h3>9.2 Fairness rules</h3>
+<ol>
+  <li><strong>Same environment for every engine.</strong> If vLLM must run in WSL2, run Helios in the same WSL2 instance too. Otherwise you are benchmarking Windows vs Linux drivers.</li>
+  <li><strong>Same weights, same dtype, same max context length.</strong> Record the model's exact Hugging Face revision hash.</li>
+  <li><strong>Fixed output length.</strong> Send <code>ignore_eos</code> (or the engine's equivalent) with a fixed <code>max_tokens</code> so every engine generates exactly the same number of tokens. Helios needs this parameter added.</li>
+  <li><strong>Greedy decoding or a fixed seed.</strong> Helios needs temperature 0 support (D8).</li>
+  <li><strong>One neutral client</strong> runs against every server through the OpenAI-compatible API, and counts tokens from the server's <code>usage</code> field or by re-tokenizing the text, never by counting stream chunks. Established clients: <code>vllm bench serve</code>, <code>python -m sglang.bench_serving</code>, GuideLLM, NVIDIA GenAI-Perf (verify current names and flags). Using vLLM's own client against vLLM is accepted practice, as long as you disclose it.</li>
+  <li><strong>Two kinds of sweep.</strong> A concurrency sweep (1, 2, 4, 8, 16, 32, 64) shows capacity. A request-rate sweep with Poisson arrivals (random gaps, like real traffic) shows latency under load. Report both.</li>
+  <li><strong>Several workloads.</strong> At minimum: short in / long out (128 → 512), long in / short out (2,048 → 128), and a realistic mix (a ShareGPT-style conversation dataset). Prefill-heavy and decode-heavy workloads favour different designs.</li>
+  <li><strong>Report the full set.</strong> Output tok/s, request/s, TTFT p50/p99, TPOT p50/p99, ITL p99, failures, peak GPU memory. Add goodput under a stated SLO.</li>
+  <li><strong>Controlled hardware state.</strong> On AC power, maximum-performance power plan, fixed fan profile, a cool-down between runs, GPU temperature and clocks logged during each run (<code>nvidia-smi --query-gpu=temperature.gpu,clocks.sm,power.draw --format=csv -l 1</code>). At least 3 trials per point; publish median and min–max. Given §5.2, this is not optional.</li>
+  <li><strong>Warmup.</strong> Discard the first run after server start (CUDA graph capture, kernel autotuning and caches all happen then).</li>
+  <li><strong>Publish everything.</strong> Commit hashes and versions of every engine, exact launch commands, client command, raw JSON, the plotting script, and an environment card (GPU, VRAM, driver, CUDA, OS, power mode).</li>
+</ol>
+
+<h3>9.3 Before you run the first comparison</h3>
+<p>Helios must be able to take part honestly. Minimum list: D1 (chat template), D2 (last token), D4 (both EOS IDs), D8 (greedy, seed, <code>ignore_eos</code>), D9 (correct <code>finish_reason</code>, <code>usage</code> in streams, streaming on <code>/v1/completions</code> or use the chat endpoint in the client), D11 (<code>--model</code> honoured), and it must run under Linux/WSL2. None of this needs the engine rewrite. Then run the first comparison <em>immediately</em>, even though Helios will lose. That baseline turns every later optimisation into a measured percentage of the gap, which is a much stronger story than a single final number.</p>
+
+<div class="box">
+<p><strong>What a publishable results table looks like.</strong> Cells are blank on purpose: no comparison has been run. Never fill them from memory or from other people's hardware.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Engine (version, commit)</th><th class="num">Out tok/s @ c=16</th><th class="num">TTFT p50 / p99</th><th class="num">TPOT p50 / p99</th><th class="num">% of bandwidth ceiling</th></tr></thead>
+<tbody>
+<tr><td>Helios</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td></tr>
+<tr><td>vLLM</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td></tr>
+<tr><td>SGLang</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td></tr>
+<tr><td>llama.cpp (bf16 GGUF)</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td></tr>
+<tr><td>HF transformers baseline</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td></tr>
+</tbody></table></div>
+<p class="small">Qwen2.5-3B-Instruct bf16 · RTX 4070 Laptop 8 GB · WSL2 · input 128 / output 512 · ignore_eos · greedy · median of 3 trials.</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="roadmap"><span class="secnum">10</span>Roadmap and why it is ordered this way</h2>
+
+<figure>
+<pre class="mermaid">
+flowchart TD
+  P0["Phase 0 · Truthful and installable<br/>D1 D2 D4 D11 D12 D13 D14, package fix"]
+  P1["Phase 1 · Tests and CI<br/>fake engine, API tests, greedy oracle, leak test"]
+  P2["Phase 2 · Benchmark harness + first vLLM baseline<br/>WSL2, neutral client, controlled runs"]
+  P3["Phase 3 · Own the hot path<br/>paged KV pool + paged attention kernel,<br/>own Qwen2/Llama forward, flattened batches"]
+  P4["Phase 4 · Remove overhead<br/>CUDA graphs, GPU sampling, CPU/GPU overlap"]
+  P5["Phase 5 · Features for your chosen niche<br/>prefix caching, preemption, quantization,<br/>structured output, spec decoding"]
+  P6["Phase 6 · Publish<br/>results repo, write-up, reproducible scripts"]
+  P0 --> P1 --> P2 --> P3 --> P4 --> P5 --> P6
+  P2 -. re-run after every phase .-> P3
+  P2 -. re-run .-> P4
+  P2 -. re-run .-> P5
+</pre>
+<figcaption>Each phase depends on the one before it. The benchmark harness from Phase 2 is re-run after every later phase, so each change is measured.</figcaption>
+</figure>
+
+<h3>Why this order</h3>
+<ul>
+  <li><strong>Phase 0 before anything.</strong> A wrong chat template and a dropped token affect every measurement taken. Anything benchmarked before the fix has to be thrown away.</li>
+  <li><strong>Tests before the rewrite (Phase 1 before 3).</strong> Phase 3 replaces the engine's core. Without the greedy-decode oracle you cannot tell whether a faster kernel is also a correct one. Bugs here fail softly: the model still writes fluent text, just the wrong text.</li>
+  <li><strong>Baseline before optimising (Phase 2 before 3).</strong> Without a vLLM number on your hardware, "2× faster" has no context. You also learn early whether WSL2, memory limits or tooling block the comparison, before investing months.</li>
+  <li><strong>Paged KV before CUDA graphs (3 before 4).</strong> CUDA graphs need fixed tensor shapes and addresses. Today's per-step reallocate-pad-copy design is the opposite of that, so graphs cannot be captured until the KV cache lives in one preallocated pool.</li>
+  <li><strong>Own the model forward in Phase 3.</strong> HF's generic model code decides how attention reads the cache. To read KV through block tables you need to write the attention call yourself, which in practice means a small Qwen2/Llama implementation of your own (embedding, RMSNorm, rotary positions, attention, MLP). It is a few hundred lines, and it is where most of the speed comes from.</li>
+  <li><strong>Features last.</strong> Prefix caching and preemption build on the block pool from Phase 3; quantization needs the Phase 3 model code to call quantized matmul kernels. Each is cheap to add on that foundation and expensive without it.</li>
+</ul>
+
+<div class="decision"><span class="tag">Decision inside Phase 3: which attention kernel</span>
+<p>Options: (a) FlashInfer or the flash-attn package's paged/varlen functions, which are fast and battle-tested but primarily Linux; (b) a Triton kernel you write, which is educational, portable to WSL2, and slower at first; (c) PyTorch SDPA with gathered KV, which is simplest and works on Windows but brings back a copy. A common path is (c) to get correctness, then (a) for speed, with (b) only if the niche demands it. On native Windows, Triton and flash-attn support is limited, so this choice is tied to the niche decision in §7.</p></div>
+
+<!-- ============================================================ -->
+<h2 id="risks"><span class="secnum">11</span>Risks in plain words</h2>
+<div class="tablewrap"><table>
+<thead><tr><th>Risk</th><th>Why it matters</th><th>What you do about it</th></tr></thead>
+<tbody>
+<tr><td>Publishing numbers before Phase 0 fixes</td><td>Anyone reading the code finds the Mistral template on a Qwen model and dismisses every result, including the good ones.</td><td>Fix D1, D2, D4, D8, D9, D11 first. Discard all existing benchmark JSON as "pre-fix" history.</td></tr>
+<tr><td>Laptop thermal noise</td><td>An unexplained 43% swing between two runs hours apart is bigger than the effects you want to show. A reviewer who reruns your script on a cool laptop gets different numbers.</td><td>Log temperature and clocks, run 3+ trials, report spread. Consider a cloud or desktop GPU for the headline table and keep the laptop for development.</td></tr>
+<tr><td>Comparing on Windows vs Linux</td><td>vLLM cannot run natively on Windows, so a naive setup compares operating systems, not engines.</td><td>Run every engine, Helios included, in the same WSL2 or Linux environment.</td></tr>
+<tr><td>Unfair configuration</td><td>Default vLLM flags on an 8 GB card may starve it of KV memory; default Helios has an artificial 16-request cap. Either makes one side look worse for configuration reasons.</td><td>Tune every engine for the hardware, publish the exact flags, and invite corrections.</td></tr>
+<tr><td>Helios loses badly in the first comparison</td><td>The current design reaches 28% of the bandwidth ceiling at batch 16. The gap to vLLM will probably be large.</td><td>Present it as a trajectory ("baseline → after paged KV → after CUDA graphs") and as % of ceiling. A clearly explained gap closing over time is a stronger story than a single number.</td></tr>
+<tr><td>Silent correctness bugs from the rewrite</td><td>Paged attention and CUDA graph bugs produce plausible but wrong text and are not caught by eye.</td><td>Build the greedy oracle and batch-invariance tests in Phase 1, run them on every change.</td></tr>
+<tr><td>Scope creep toward vLLM parity</td><td>The feature list in §7 is years of work for a team. Chasing all of it means finishing none of it.</td><td>Pick the niche in §7 and say no to features outside it until the core is fast.</td></tr>
+<tr><td>Uncommitted state</td><td>Chunked prefill, the token budget and three benchmark files exist only in your working tree. A disk problem or a careless reset loses them, and published results cannot cite a commit.</td><td>Commit the current state (with a message noting the known regressions) before starting Phase 0, and tag every benchmarked version.</td></tr>
+<tr><td>Docs claim more than code</td><td>README describes llama-cpp and GGUF; <code>/v1/metrics</code> reports simulated pages as if real. Credibility is the main asset of a published benchmark.</td><td>Rewrite the README around the real backend; label simulated metrics or remove them until the paged pool is real.</td></tr>
+</tbody></table></div>
+
+<p class="small" style="margin-top:2.5em">Sources: Helios working tree (all <code>.py</code> files read in full), <code>benchmarks/output/*.json</code> (5 files, recomputed), <code>notes.md</code>, <code>issues.md</code>, <code>NEXT_STEPS.md</code>, Qwen2.5-3B <code>config.json</code> and <code>generation_config.json</code>, <code>nvidia-smi</code>, pytest runs on 30 Oct 2026. GPU bandwidth is a spec-sheet value. External engine capabilities are from general knowledge and must be checked against each project's current documentation.</p>
+</main>
