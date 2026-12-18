@@ -206,7 +206,15 @@ marimo/_static/
 marimo/_lsp/
 __marimo__/
 
-*.md
+!NEXT_STEPS.md
+!MISSION.md
+!RESOURCES.md
 models/
 *log*
 *png
+
+
+# Added by cargo
+
+/target
+tools/oracle/
